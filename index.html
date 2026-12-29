@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0F4C2A">
+  <title>Stok Opname - Almanar Herbafit</title>
+
+  <!-- PWA Manifest & Icon -->
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="https://almanarherbafit.co.id/wp-content/uploads/2023/10/logo2026.webp">
+
+  <!-- Tailwind CSS & Google Fonts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- App Controller & Alpine.js (urutan defer menjamin appState siap sebelum Alpine boot) -->
+  <script src="./app.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+
+  <style>
+    body { font-family: 'Poppins', sans-serif; }
+    .font-mono { font-family: 'IBM Plex Mono', monospace; }
+  </style>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#FECE14',
+            secondary: '#0F4C2A',
+            surface: '#FFFFFF',
+            text: '#111827'
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen pb-24" x-data="appState()">
+
+  <!-- ================= TOAST NOTIFICATION ================= -->
+  <div class="fixed top-4 right-4 z-50 space-y-2 max-w-sm">
+    <template x-for="toast in toasts" :key="toast.id">
+      <div :class="{
+          'bg-green-600 text-white': toast.type === 'success',
+          'bg-red-600 text-white': toast.type === 'danger',
+          'bg-amber-500 text-black': toast.type === 'warning'
+        }"
+        class="p-4 rounded-lg shadow-xl flex items-center justify-between space-x-3 transition-all duration-300"
+        x-init="setTimeout(() => removeToast(toast.id), 4500)">
+        <span class="text-sm font-medium" x-text="toast.message"></span>
+        <button @click="removeToast(toast.id)" class="text-xs font-bold opacity-75 hover:opacity-100">&times;</button>
+      </div>
+    </template>
+  </div>
+
+  <!-- ================= MODAL PILIH OPERATOR (AWAL) ================= -->
+  <div x-show="!currentOperator" class="fixed inset-0 bg-[#0a331c] flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="bg-secondary text-white p-8 text-center">
+        <div class="w-24 h-24 bg-white rounded-full mx-auto flex items-center justify-center mb-4 p-2 shadow-inner">
+          <img src="https://almanarherbafit.co.id/wp-content/uploads/2023/10/logo2026.webp" alt="Logo Almanar Herbafit" class="object-contain max-h-full max-w-full">
+        </div>
+        <h1 class="text-2xl font-bold uppercase tracking-wider">Almanar Herbafit</h1>
+        <p class="text-gray-300 text-xs mt-1">Sistem Informasi Stok Opname Gudang</p>
+      </div>
+      <div class="p-8 space-y-5">
+        <div>
+          <label class="flex items-center gap-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
+            <svg class="w-4 h-4 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+            </svg>
+            <span>Pilih Operator Stok Opname</span>
+          </label>
+          <select x-model="tempOperator" required class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition text-base font-semibold">
+            <option value="">-- Pilih Nama Operator --</option>
+            <option value="Fadlullah">Fadlullah</option>
+            <option value="Nanang">Nanang</option>
+            <option value="Riyan">Riyan</option>
+            <option value="Sigit">Sigit</option>
+          </select>
+        </div>
+        <button @click="setOperator" :disabled="!tempOperator" class="w-full bg-primary text-black font-semibold py-3.5 rounded-xl hover:bg-yellow-400 transition flex items-center justify-center shadow-lg shadow-yellow-400/20 disabled:opacity-50 disabled:cursor-not-allowed">
+          <span>Mulai Stok Opname</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APP CONTAINER ================= -->
+  <div>
+    <!-- Top Bar Header -->
+    <header class="bg-secondary text-white sticky top-0 z-40 shadow-md">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="text-[11px] text-primary font-semibold tracking-widest uppercase block">Gudang Almanar</span>
+          <h2 class="text-base sm:text-lg font-bold leading-tight truncate" x-text="'Stok Opname - ' + currentOperator"></h2>
+        </div>
+        <button @click="changeOperator" class="shrink-0 text-xs bg-amber-500 hover:bg-amber-600 text-black px-3.5 py-2 rounded-xl font-bold transition shadow inline-flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+          </svg>
+          <span>Ganti</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto p-4">
+
+      <!-- ================= MENU 1: S/O (STOCK OPNAME) ================= -->
+      <div x-show="activeTab === 'so'" class="space-y-3">
+
+        <!-- Tombol Scan Kamera (In-Page, tanpa popup) -->
+        <button @click="startScanner"
+          class="w-full flex items-center justify-center gap-3 bg-secondary text-white py-4 rounded-2xl shadow-lg active:opacity-80 transition touch-manipulation select-none">
+          <svg class="w-6 h-6 text-primary shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h.01M16 20h2a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2h2"></path>
+          </svg>
+          <span class="font-bold text-primary text-base tracking-wide">Buka Kamera Scanner</span>
+          <svg class="w-4 h-4 text-primary/60 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+          </svg>
+        </button>
+
+        <!-- Panel Pengaturan Mode S/O -->
+        <div class="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100">
+
+          <!-- Row 1: Mode Bluetooth -->
+          <div class="flex items-center justify-between px-4 py-3 gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-gray-800 leading-tight">Bluetooth Scanner</p>
+                <p class="text-[11px] text-gray-400 leading-tight truncate">Hubungkan scanner via Bluetooth</p>
+              </div>
+            </div>
+            <button type="button" @click="toggleBluetoothMode"
+              :class="bluetoothScanMode ? 'bg-blue-600' : 'bg-gray-200'"
+              class="relative inline-flex h-7 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none touch-manipulation"
+              style="width: 52px;" :aria-checked="bluetoothScanMode.toString()" role="switch">
+              <span :class="bluetoothScanMode ? 'translate-x-6' : 'translate-x-0'"
+                class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition duration-200 ease-in-out"></span>
+            </button>
+          </div>
+
+          <!-- Row 2: Mode Scan Otomatis -->
+          <div class="flex items-center justify-between px-4 py-3 gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 bg-secondary/10 rounded-lg flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 8H17M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-gray-800 leading-tight">Scan Otomatis</p>
+                <p class="text-[11px] text-gray-400 leading-tight truncate">Kamera terbuka ulang setelah simpan</p>
+              </div>
+            </div>
+            <button type="button" @click="autoScanMode = !autoScanMode"
+              :class="autoScanMode ? 'bg-secondary' : 'bg-gray-200'"
+              class="relative inline-flex h-7 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none touch-manipulation"
+              style="width: 52px;" :aria-checked="autoScanMode.toString()" role="switch">
+              <span :class="autoScanMode ? 'translate-x-6' : 'translate-x-0'"
+                class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition duration-200 ease-in-out"></span>
+            </button>
+          </div>
+
+          <!-- Row 3: Sembunyikan Stok Sistem (Blind Count) -->
+          <div class="flex items-center justify-between px-4 py-3 gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-gray-800 leading-tight">Sembunyikan Stok Sistem</p>
+                <p class="text-[11px] text-gray-400 leading-tight truncate">Mode hitung murni (Blind Count)</p>
+              </div>
+            </div>
+            <button type="button" @click="toggleHideSystemStock"
+              :class="hideSystemStock ? 'bg-amber-500' : 'bg-gray-200'"
+              class="relative inline-flex h-7 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none touch-manipulation"
+              style="width: 52px;" :aria-checked="hideSystemStock.toString()" role="switch">
+              <span :class="hideSystemStock ? 'translate-x-6' : 'translate-x-0'"
+                class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg transition duration-200 ease-in-out"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Banner Status Aktif -->
+        <div x-show="bluetoothScanMode || autoScanMode || hideSystemStock" x-transition class="space-y-2">
+          <div x-show="bluetoothScanMode" class="flex items-center gap-2 bg-blue-600 rounded-xl px-4 py-2.5">
+            <span class="relative flex h-2.5 w-2.5 shrink-0">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-white"></span>
+            </span>
+            <p class="text-xs font-bold text-white flex-1">Bluetooth Aktif — Siap menerima barcode</p>
+            <div x-show="btBuffer.length > 0" class="bg-white/20 rounded-lg px-2 py-1 shrink-0">
+              <span class="text-xs font-bold text-white font-mono" x-text="btBuffer"></span>
+            </div>
+          </div>
+          <div x-show="autoScanMode" class="flex items-center gap-2 bg-primary/20 border border-primary rounded-xl px-4 py-2.5">
+            <span class="relative flex h-2.5 w-2.5 shrink-0">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-secondary"></span>
+            </span>
+            <p class="text-xs font-bold text-secondary">Mode Scan Otomatis Aktif</p>
+          </div>
+          <div x-show="hideSystemStock" class="flex items-center gap-2 bg-amber-100 border border-amber-300 rounded-xl px-4 py-2">
+            <svg class="w-4 h-4 text-amber-800 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M3 3l18 18"></path>
+            </svg>
+            <p class="text-xs font-bold text-amber-900">Mode Blind Count Aktif — Stok sistem disembunyikan</p>
+          </div>
+        </div>
+
+        <!-- Riwayat Scan Bluetooth -->
+        <div x-show="bluetoothScanMode && btScanHistory.length > 0" x-transition class="bg-blue-700 rounded-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2.5 border-b border-blue-600">
+            <span class="text-[11px] font-bold text-blue-200 uppercase tracking-wider">Riwayat Scan</span>
+            <button @click="btClearHistory()" class="text-[11px] font-semibold text-blue-300 hover:text-white px-2 py-1 rounded">Hapus</button>
+          </div>
+          <div class="px-3 py-2 space-y-1.5">
+            <template x-for="(entry, idx) in btScanHistory" :key="entry.id">
+              <div class="flex items-center gap-2 rounded-xl px-3 py-2.5"
+                :class="{
+                  'bg-green-500/25 border border-green-400/30': entry.status === 'found',
+                  'bg-amber-500/25 border border-amber-400/30': entry.status === 'partial',
+                  'bg-red-500/25 border border-red-400/30': entry.status === 'notfound'
+                }">
+                <span class="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold"
+                  :class="{
+                    'bg-green-400 text-green-900': entry.status === 'found',
+                    'bg-amber-400 text-amber-900': entry.status === 'partial',
+                    'bg-red-400 text-red-900': entry.status === 'notfound'
+                  }" x-text="idx + 1"></span>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono text-[11px] font-bold text-white truncate max-w-[120px]" x-text="entry.code"></span>
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase"
+                      :class="{
+                        'bg-green-400/30 text-green-200': entry.status === 'found',
+                        'bg-amber-400/30 text-amber-200': entry.status === 'partial',
+                        'bg-red-400/30 text-red-200': entry.status === 'notfound'
+                      }" x-text="entry.status === 'found' ? 'OK' : (entry.status === 'partial' ? 'Parsial' : 'Tidak Ada')"></span>
+                  </div>
+                  <p class="text-[10px] text-blue-200 truncate mt-0.5" x-text="entry.nama || 'SKU tidak ditemukan'"></p>
+                </div>
+                <button x-show="entry.status !== 'notfound'" @click="btReselect(entry)"
+                  class="shrink-0 text-[10px] font-bold px-2.5 py-1.5 rounded-lg min-w-[56px] text-center bg-white/20 text-white">Pilih</button>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="relative">
+          <div class="flex items-center bg-white border-2 border-gray-200 rounded-2xl px-4 py-3.5 shadow-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition">
+            <svg class="w-5 h-5 text-gray-400 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+            <input type="text" x-model="searchQuery" @input="handleSearch"
+              placeholder="Cari nama barang atau SKU..."
+              autocomplete="off" autocorrect="off" spellcheck="false"
+              class="w-full outline-none text-sm bg-transparent placeholder-gray-400">
+            <button x-show="searchQuery" @click="clearSearch"
+              class="ml-2 w-6 h-6 flex items-center justify-center rounded-full bg-gray-200 text-gray-500 shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Autocomplete Dropdown -->
+          <div x-show="searchResults.length > 0"
+            class="absolute left-0 right-0 mt-1.5 bg-white border border-gray-200 rounded-2xl shadow-2xl z-50 overflow-hidden max-h-80 sm:max-h-96 overflow-y-auto">
+            <template x-for="item in searchResults" :key="item.sku">
+              <div @click="selectItem(item)"
+                class="px-3.5 py-3 active:bg-yellow-50 hover:bg-yellow-50/60 cursor-pointer border-b border-gray-100 flex items-start justify-between gap-2.5 sm:gap-3 transition touch-manipulation">
+                <div class="min-w-0 flex-1">
+                  <p class="font-bold text-gray-900 text-sm leading-snug break-words" x-text="item.nama"></p>
+                  <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                    <span class="text-[11px] bg-gray-100 text-gray-700 font-semibold px-2 py-0.5 rounded font-mono" x-text="item.sku"></span>
+                    <span x-show="item.kategori" class="text-[11px] text-gray-500 font-medium" x-text="item.kategori"></span>
+                    <span x-show="item.lokasi" class="text-[10px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded" x-text="'Rak: ' + item.lokasi"></span>
+                  </div>
+                </div>
+                <div x-show="!hideSystemStock" class="shrink-0 text-right pt-0.5">
+                  <span class="text-xs bg-amber-100 text-amber-900 px-2.5 py-1 rounded-full font-extrabold whitespace-nowrap inline-block"
+                    x-text="item.stok_sistem + ' ' + (item.satuan || '')"></span>
+                  <p class="text-[10px] text-gray-400 mt-1 text-right font-medium">Stok Sistem</p>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- ===== FORM DETAIL BARANG & INPUT SO ===== -->
+        <div x-show="selectedItem" class="bg-white rounded-2xl shadow-md border border-gray-100 overflow-hidden" style="display: none;">
+          <!-- Banner Nama Barang -->
+          <div class="bg-primary px-4 pt-4 pb-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <span class="text-[10px] font-bold tracking-widest uppercase text-black/50 block" x-text="selectedItem?.kategori"></span>
+                <h3 class="text-lg font-extrabold leading-tight mt-0.5 text-black" x-text="selectedItem?.nama"></h3>
+              </div>
+              <button type="button" @click="cancelSelection"
+                class="shrink-0 w-8 h-8 bg-black/10 active:bg-black/20 rounded-xl flex items-center justify-center touch-manipulation mt-0.5">
+                <svg class="w-4 h-4 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+              </button>
+            </div>
+            <div class="mt-2 flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-mono font-bold bg-black/10 text-black px-2.5 py-1 rounded-lg" x-text="selectedItem?.sku"></span>
+              <span x-show="selectedItem?.lokasi" class="text-[11px] font-semibold bg-black/10 text-black px-2.5 py-1 rounded-lg flex items-center gap-1">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                </svg>
+                <span x-text="selectedItem?.lokasi"></span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Info Strip: Stok Sistem (Conditional Blind Count) + Satuan -->
+          <div class="grid divide-x divide-gray-100 border-b border-gray-100 bg-gray-50" :class="hideSystemStock ? 'grid-cols-1' : 'grid-cols-2'">
+            <div x-show="!hideSystemStock" class="px-4 py-3 text-center">
+              <span class="text-[10px] text-gray-400 uppercase font-bold tracking-wider block mb-0.5">Stok Sistem</span>
+              <span class="font-extrabold text-2xl text-blue-600 leading-none block" x-text="selectedItem?.stok_sistem"></span>
+            </div>
+            <div class="px-4 py-3 text-center">
+              <span class="text-[10px] text-gray-400 uppercase font-bold tracking-wider block mb-0.5">Satuan</span>
+              <span class="font-extrabold text-2xl text-gray-800 leading-none block" x-text="selectedItem?.satuan || '-'"></span>
+            </div>
+          </div>
+
+          <!-- Info SO Terakhir -->
+          <div class="bg-amber-50 border-b border-amber-100 px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span class="text-xs text-gray-500 shrink-0">Terakhir SO:</span>
+              <span class="text-xs font-bold text-gray-800 truncate"
+                x-text="selectedItem?.last_so_date ? formatDate(selectedItem.last_so_date) : 'Belum Pernah'"></span>
+            </div>
+            <span class="text-xs font-bold text-gray-700 shrink-0 bg-amber-100 px-2 py-0.5 rounded-full"
+              x-text="selectedItem?.last_so_qty !== null ? selectedItem.last_so_qty + ' ' + selectedItem.satuan : '-'"></span>
+          </div>
+
+          <!-- Input Form -->
+          <form @submit.prevent="submitOpname" class="p-4 space-y-4">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <label class="text-sm font-bold text-gray-700">Jumlah Fisik</label>
+                <button type="button" @click="toggleNumpad()"
+                  class="text-[11px] font-bold px-3 py-1.5 rounded-full border-2 transition touch-manipulation"
+                  :class="showNumpad ? 'bg-secondary text-white border-secondary' : 'bg-white text-secondary border-secondary'">
+                  <span x-text="showNumpad ? 'Tutup Numpad' : 'Buka Numpad'"></span>
+                </button>
+              </div>
+
+              <div class="flex items-stretch gap-2">
+                <input id="stok_fisik_input" type="text" inputmode="decimal"
+                  x-model="soForm.stok_fisik" @input="numpadExpr = soForm.stok_fisik" @keydown="allowDecimalInput($event)" required
+                  class="flex-1 text-4xl font-extrabold px-4 py-4 border-2 border-gray-200 rounded-2xl focus:ring-2 focus:ring-primary focus:border-primary outline-none font-mono text-center bg-gray-50 touch-manipulation"
+                  placeholder="0">
+                <div class="bg-gray-100 rounded-2xl px-4 flex items-center justify-center shrink-0 min-w-[52px]">
+                  <span class="text-sm font-bold text-gray-500" x-text="selectedItem?.satuan"></span>
+                </div>
+              </div>
+              <p class="text-[11px] text-gray-400 mt-1 text-center">
+                Mendukung desimal (<span class="font-mono font-bold">2.85</span> / <span class="font-mono font-bold">2,85</span>) &amp; rumus (<span class="font-mono font-bold">12*5+3</span>)
+              </p>
+
+              <!-- Calculator Live Preview -->
+              <div x-show="isCalcExpression(soForm.stok_fisik)"
+                class="mt-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                <span class="text-sm text-emerald-700 font-bold">
+                  = <span class="font-extrabold font-mono" x-text="formatCalcResult(soForm.stok_fisik)"></span>
+                </span>
+                <button type="button" @click="evaluateSoInput()"
+                  class="bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-lg active:bg-emerald-700 transition shrink-0">Terapkan</button>
+              </div>
+
+              <!-- ON-SCREEN NUMPAD -->
+              <div x-show="showNumpad" x-transition class="mt-3">
+                <div class="bg-gray-900 rounded-t-2xl px-4 py-3 flex items-center justify-between min-h-[48px]">
+                  <span class="font-mono text-lg text-white tracking-wider flex-1 truncate" x-text="numpadExpr || '0'"></span>
+                  <span x-show="numpadExpr && isCalcExpression(numpadExpr)" class="text-sm text-emerald-400 font-bold ml-3 shrink-0">
+                    = <span x-text="formatCalcResult(numpadExpr)"></span>
+                  </span>
+                </div>
+                <div class="grid grid-cols-4 gap-px bg-gray-300 rounded-b-2xl overflow-hidden border border-gray-300">
+                  <button type="button" @click="numpadPress('7')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">7</button>
+                  <button type="button" @click="numpadPress('8')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">8</button>
+                  <button type="button" @click="numpadPress('9')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">9</button>
+                  <button type="button" @click="numpadPress('*')" class="bg-amber-400 active:bg-amber-500 text-black font-bold text-2xl py-5 select-none touch-manipulation">&times;</button>
+                  <button type="button" @click="numpadPress('4')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">4</button>
+                  <button type="button" @click="numpadPress('5')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">5</button>
+                  <button type="button" @click="numpadPress('6')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">6</button>
+                  <button type="button" @click="numpadPress('+')" class="bg-amber-400 active:bg-amber-500 text-black font-bold text-2xl py-5 select-none touch-manipulation">+</button>
+                  <button type="button" @click="numpadPress('1')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">1</button>
+                  <button type="button" @click="numpadPress('2')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">2</button>
+                  <button type="button" @click="numpadPress('3')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">3</button>
+                  <button type="button" @click="numpadPress('-')" class="bg-amber-400 active:bg-amber-500 text-black font-bold text-2xl py-5 select-none touch-manipulation">&minus;</button>
+                  <button type="button" @click="numpadPress('0')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">0</button>
+                  <button type="button" @click="numpadPress('.')" class="bg-white active:bg-yellow-50 text-gray-900 font-bold text-2xl py-5 select-none touch-manipulation">.</button>
+                  <button type="button" @click="numpadBackspace()" class="bg-gray-100 active:bg-gray-200 text-gray-700 font-bold text-xl py-5 select-none touch-manipulation">&#9003;</button>
+                  <button type="button" @click="numpadEqual()" class="bg-secondary active:bg-green-900 text-primary font-bold text-2xl py-5 select-none touch-manipulation">=</button>
+                </div>
+                <div class="mt-3 flex gap-2 flex-wrap">
+                  <span class="text-[11px] text-gray-400 font-bold self-center shrink-0">Cepat:</span>
+                  <template x-for="mult in [12, 24, 48, 60, 100]" :key="mult">
+                    <button type="button" @click="numpadQuickMult(mult)"
+                      class="bg-blue-50 border border-blue-200 text-blue-700 text-sm font-bold px-4 py-2 rounded-xl active:bg-blue-100 select-none touch-manipulation"
+                      x-text="'x' + mult"></button>
+                  </template>
+                  <button type="button" @click="numpadClear()"
+                    class="bg-red-50 border border-red-200 text-red-600 text-sm font-bold px-4 py-2 rounded-xl active:bg-red-100 select-none touch-manipulation ml-auto">Reset</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Input Lokasi Rak -->
+            <div>
+              <label class="block text-sm font-bold text-gray-700 mb-1.5">Lokasi Rak <span class="text-gray-400 font-normal text-xs ml-1">(opsional)</span></label>
+              <input type="text" x-model="soForm.lokasi"
+                class="w-full text-base font-semibold px-4 py-3.5 border-2 border-gray-200 rounded-2xl focus:ring-2 focus:ring-primary focus:border-primary outline-none"
+                placeholder="Contoh: Rak A1, Lantai 2">
+            </div>
+
+            <!-- Selisih Preview (disembunyikan saat Blind Count) -->
+            <div x-show="!hideSystemStock" class="rounded-2xl px-5 py-4 flex items-center justify-between" :class="selisihClass()">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider opacity-70">Selisih</p>
+                <p class="text-xs opacity-60">Fisik &minus; Sistem</p>
+              </div>
+              <span class="text-4xl font-extrabold" x-text="hitungSelisih()"></span>
+            </div>
+
+            <!-- Tombol Aksi -->
+            <div class="flex gap-3 pt-1">
+              <button type="button" @click="cancelSelection" class="w-1/3 bg-gray-100 active:bg-gray-200 text-gray-600 font-bold py-5 rounded-2xl transition text-sm">Batal</button>
+              <button type="submit" :disabled="submitting"
+                class="w-2/3 bg-secondary active:opacity-80 text-white font-extrabold py-5 rounded-2xl transition flex items-center justify-center gap-2 text-base shadow-lg shadow-secondary/20 disabled:opacity-60">
+                <span x-show="!submitting">Simpan SO</span>
+                <span x-show="submitting" class="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Footer Info Bar -->
+        <div class="flex items-center justify-between bg-white border border-gray-100 rounded-2xl px-4 py-3 shadow-sm">
+          <span class="text-xs text-gray-500"><span class="font-bold text-gray-700" x-text="masterItems.length"></span> barang terdaftar</span>
+          <div class="flex items-center gap-4 flex-wrap">
+            <button @click="openBulkPrintModal" class="text-xs text-amber-600 font-bold flex items-center gap-1">Cetak Label</button>
+            <button @click="openThermalPrintModal" class="text-xs text-blue-600 font-bold flex items-center gap-1">Cetak Thermal</button>
+            <button @click="fetchMasterData(true, false)" class="text-xs text-gray-600 hover:text-blue-600 font-bold flex items-center gap-1">Sync Data</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= MENU 2: LAPORAN SO ================= -->
+      <div x-show="activeTab === 'laporan'" class="space-y-6" style="display: none;">
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4">
+          <h3 class="text-xl font-bold text-gray-800">Laporan Hasil Stok Opname</h3>
+          <div class="flex items-center bg-gray-50 border-2 border-gray-200 rounded-xl px-4 py-3 focus-within:border-primary transition">
+            <input type="text" x-model="filter.search" placeholder="Cari nama barang, SKU, atau operator..." autocomplete="off" class="w-full outline-none text-sm bg-transparent">
+            <button x-show="filter.search" @click="filter.search = ''" class="ml-2 text-xs font-bold text-gray-500">&times;</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Mulai Tanggal</label>
+              <input type="date" x-model="filter.startDate" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Sampai Tanggal</label>
+              <input type="date" x-model="filter.endDate" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">User / Operator</label>
+              <select x-model="filter.user" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+                <option value="">Semua Operator</option>
+                <template x-for="usr in filterUsersList" :key="usr"><option :value="usr" x-text="usr"></option></template>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 border-t border-gray-100">
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Status Selisih</label>
+              <select x-model="filter.selisih" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+                <option value="">Semua Selisih</option>
+                <option value="kurang">Kurang (Selisih Negatif)</option>
+                <option value="lebih">Lebih (Selisih Positif)</option>
+                <option value="sesuai">Sesuai (Selisih Nol)</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2 flex items-end">
+              <div class="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 w-full">
+                Menampilkan <span class="font-bold text-gray-800" x-text="getFilteredLaporanData().length"></span> dari <span class="font-bold text-gray-800" x-text="laporanData.length"></span> total data
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button @click="fetchLaporan" class="bg-secondary text-white px-4 py-2 rounded-lg text-sm hover:opacity-90">Terapkan Filter</button>
+            <button @click="exportToExcel" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-emerald-700">Ekspor Excel</button>
+            <button @click="exportToPDF" class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-700">Cetak PDF</button>
+            <button @click="printSelectedLaporanLabels" class="bg-amber-500 hover:bg-amber-600 text-black px-4 py-2 rounded-lg text-sm font-semibold shadow">
+              <span x-text="'Cetak Label Terpilih (' + selectedLaporanRows.length + ')'"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase">
+                  <th class="p-4 w-12 text-center">
+                    <input type="checkbox" @change="toggleAllLaporanRows()" :checked="getFilteredLaporanData().length > 0 && getFilteredLaporanData().every(r => selectedLaporanRows.includes(r.timestamp))" class="rounded">
+                  </th>
+                  <th class="p-4 cursor-pointer" @click="setSortLaporan('timestamp')">Waktu</th>
+                  <th class="p-4 cursor-pointer" @click="setSortLaporan('user')">Operator</th>
+                  <th class="p-4">SKU</th>
+                  <th class="p-4 cursor-pointer" @click="setSortLaporan('nama')">Nama Barang</th>
+                  <th class="p-4 text-right">Fisik</th>
+                  <th class="p-4 text-right">Sistem</th>
+                  <th class="p-4 text-right cursor-pointer" @click="setSortLaporan('selisih')">Selisih</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-50 text-sm">
+                <template x-for="row in getFilteredLaporanData()" :key="row.timestamp + row.sku">
+                  <tr class="hover:bg-gray-50" :class="selectedLaporanRows.includes(row.timestamp) ? 'bg-yellow-50/30' : ''">
+                    <td class="p-4 text-center"><input type="checkbox" :checked="selectedLaporanRows.includes(row.timestamp)" @change="toggleLaporanRow(row.timestamp)" class="rounded"></td>
+                    <td class="p-4 text-xs text-gray-400 font-mono" x-text="formatDate(row.timestamp)"></td>
+                    <td class="p-4 text-gray-600 font-medium" x-text="row.user"></td>
+                    <td class="p-4 font-mono text-xs text-gray-500" x-text="row.sku"></td>
+                    <td class="p-4 font-semibold text-gray-800" x-text="row.nama"></td>
+                    <td class="p-4 text-right font-bold text-gray-800" x-text="row.stok_fisik"></td>
+                    <td class="p-4 text-right text-gray-600" x-text="row.stok_sistem"></td>
+                    <td class="p-4 text-right font-bold" :class="row.selisih < 0 ? 'text-red-600' : (row.selisih > 0 ? 'text-green-600' : 'text-gray-500')" x-text="formatSelisih(row.selisih)"></td>
+                  </tr>
+                </template>
+                <tr x-show="getFilteredLaporanData().length === 0">
+                  <td colspan="8" class="p-8 text-center text-gray-400">Tidak ada data laporan ditemukan.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+<!-- ==================== AKHIR INDEX.HTML BAGIAN 1 ==================== -->
+<!-- ================= MENU 2.5: LAPORAN BARANG ================= -->
+      <div x-show="activeTab === 'laporan_barang'" class="space-y-6" style="display: none;">
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h3 class="text-xl font-bold text-gray-800">Laporan Status Stok Barang</h3>
+              <p class="text-xs text-gray-500">Daftar seluruh barang beserta status dan tanggal Stock Opname terakhir.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button @click="exportLaporanBarangExcel" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-emerald-700 transition shadow-sm">Ekspor Excel</button>
+              <button @click="exportLaporanBarangPDF" class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-700 transition shadow-sm">Cetak PDF</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2">
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Cari Barang / SKU</label>
+              <input type="text" x-model="filterBarang.search" placeholder="Masukkan SKU atau Nama Barang..." class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Kategori</label>
+              <select x-model="filterBarang.kategori" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+                <option value="">Semua Kategori</option>
+                <template x-for="cat in getUniqueCategories()" :key="cat"><option :value="cat" x-text="cat"></option></template>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Status SO</label>
+              <select x-model="filterBarang.statusSo" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+                <option value="">Semua Status</option>
+                <option value="sudah">Sudah SO</option>
+                <option value="belum">Belum SO</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button @click="resetFilterBarang" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-2 px-3 rounded-lg text-sm transition">Reset Filter</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-100">
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Mulai Tanggal SO</label>
+              <input type="date" x-model="filterBarang.startDate" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Sampai Tanggal SO</label>
+              <input type="date" x-model="filterBarang.endDate" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none">
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div class="p-4 bg-gray-50 border-b border-gray-100">
+            <span class="text-xs text-gray-600 font-semibold" x-text="'Menampilkan ' + getFilteredLaporanBarang().length + ' dari ' + masterItems.length + ' total barang'"></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase">
+                  <th class="p-4">SKU / Barcode</th>
+                  <th class="p-4">Nama Barang</th>
+                  <th class="p-4">Kategori</th>
+                  <th class="p-4 text-center">Status SO</th>
+                  <th class="p-4 text-right">Jml Fisik Terakhir</th>
+                  <th class="p-4">Tgl Terakhir SO</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-50 text-sm">
+                <template x-for="item in getFilteredLaporanBarang()" :key="item.sku">
+                  <tr class="hover:bg-gray-50">
+                    <td class="p-4 font-mono text-xs font-semibold text-gray-600" x-text="item.sku"></td>
+                    <td class="p-4 font-semibold text-gray-800" x-text="item.nama"></td>
+                    <td class="p-4 text-gray-500 text-xs" x-text="item.kategori || '-'"></td>
+                    <td class="p-4 text-center">
+                      <span :class="item.last_so_date ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'" class="px-2.5 py-1 rounded-full text-xs font-bold" x-text="item.last_so_date ? 'Sudah SO' : 'Belum SO'"></span>
+                    </td>
+                    <td class="p-4 text-right font-bold text-gray-800" x-text="item.last_so_qty !== null && item.last_so_qty !== undefined ? item.last_so_qty + ' ' + (item.satuan || '') : '-'"></td>
+                    <td class="p-4 text-xs font-mono text-gray-500" x-text="item.last_so_date ? formatDate(item.last_so_date) : 'Belum Pernah'"></td>
+                  </tr>
+                </template>
+                <tr x-show="getFilteredLaporanBarang().length === 0">
+                  <td colspan="6" class="p-8 text-center text-gray-400">Tidak ada barang yang sesuai dengan filter.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= MENU 3: UPLOAD & INPUT DATA ================= -->
+      <div x-show="activeTab === 'upload'" class="space-y-6" style="display: none;">
+        <div class="flex border-b border-gray-200 bg-white p-2 rounded-xl shadow-sm gap-2">
+          <button @click="uploadSubTab = 'stok_sistem'" :class="uploadSubTab === 'stok_sistem' ? 'bg-secondary text-white' : 'text-gray-600 hover:bg-gray-100'" class="flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition">Upload Stok Sistem</button>
+          <button @click="uploadSubTab = 'master_barang'" :class="uploadSubTab === 'master_barang' ? 'bg-secondary text-white' : 'text-gray-600 hover:bg-gray-100'" class="flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition">Upload Master</button>
+          <button @click="uploadSubTab = 'tambah_manual'" :class="uploadSubTab === 'tambah_manual' ? 'bg-secondary text-white' : 'text-gray-600 hover:bg-gray-100'" class="flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition">+ Manual</button>
+        </div>
+
+        <!-- Sub-Tab 1: UPLOAD STOK SISTEM -->
+        <div x-show="uploadSubTab === 'stok_sistem'" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4">
+          <h3 class="text-lg font-bold text-gray-800">Upload Data Stok Sistem</h3>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800 space-y-1">
+            <p class="font-bold">Header wajib baris pertama:</p>
+            <div class="font-mono bg-white/60 p-2 rounded border border-amber-100 overflow-x-auto">Nama Barang | Size | Masuk | Keluar | Sisa | Stok Minimal</div>
+          </div>
+          <div class="border-2 border-dashed border-gray-200 rounded-2xl p-8 text-center hover:border-primary transition relative bg-gray-50">
+            <input type="file" accept=".xlsx,.xls,.csv" @change="handleExcelUpload" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            <p class="text-sm font-semibold text-gray-700">Pilih file Excel Stok Sistem (.xlsx / .xls / .csv)</p>
+          </div>
+          <div x-show="uploadPreview.length > 0" class="space-y-4 pt-4 border-t border-gray-100" style="display: none;">
+            <div class="flex justify-between items-center">
+              <h4 class="font-bold text-gray-800" x-text="'Pratinjau: ' + uploadPreview.length + ' Baris'"></h4>
+              <button @click="clearUploadPreview" class="text-xs text-red-500 font-semibold hover:underline">Batal</button>
+            </div>
+            <div class="border border-gray-100 rounded-xl max-h-60 overflow-y-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-gray-100 sticky top-0"><tr><th class="p-2">Nama Barang</th><th class="p-2">Size (SKU)</th><th class="p-2 text-right">Sisa</th></tr></thead>
+                <tbody class="divide-y divide-gray-50 bg-white">
+                  <template x-for="(row, idx) in uploadPreview.slice(0, 10)" :key="idx">
+                    <tr><td class="p-2 font-semibold" x-text="row['Nama Barang']"></td><td class="p-2 font-mono" x-text="row['Size']"></td><td class="p-2 text-right font-bold text-blue-600" x-text="row['Sisa']"></td></tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <button @click="saveUploadToDatabase" :disabled="uploading" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3.5 rounded-xl transition flex items-center justify-center">
+              <span x-show="!uploading">Kirim &amp; Perbarui Stok Sistem</span>
+              <span x-show="uploading" class="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-Tab 2: UPLOAD MASTER BARANG -->
+        <div x-show="uploadSubTab === 'master_barang'" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4" style="display: none;">
+          <h3 class="text-lg font-bold text-gray-800">Upload Master Barang</h3>
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-800 space-y-1">
+            <p class="font-bold">Header wajib baris pertama:</p>
+            <div class="font-mono bg-white/60 p-2 rounded border border-blue-100 overflow-x-auto">Barcode/SKU | Nama Barang | Kategori | Satuan | Lokasi | Nama_Label</div>
+          </div>
+          <div class="border-2 border-dashed border-gray-200 rounded-2xl p-8 text-center hover:border-primary transition relative bg-gray-50">
+            <input type="file" accept=".xlsx,.xls,.csv" @change="handleMasterExcelUpload" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            <p class="text-sm font-semibold text-gray-700">Pilih file Excel Master Barang (.xlsx / .xls / .csv)</p>
+          </div>
+          <div x-show="masterUploadPreview.length > 0" class="space-y-4 pt-4 border-t border-gray-100" style="display: none;">
+            <div class="flex justify-between items-center">
+              <h4 class="font-bold text-gray-800" x-text="'Pratinjau Master: ' + masterUploadPreview.length + ' Barang'"></h4>
+              <button @click="clearMasterUploadPreview" class="text-xs text-red-500 font-semibold hover:underline">Batal</button>
+            </div>
+            <div class="border border-gray-100 rounded-xl max-h-60 overflow-y-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-gray-100 sticky top-0"><tr><th class="p-2">SKU</th><th class="p-2">Nama</th><th class="p-2">Lokasi</th></tr></thead>
+                <tbody class="divide-y divide-gray-50 bg-white">
+                  <template x-for="(row, idx) in masterUploadPreview.slice(0, 10)" :key="idx">
+                    <tr><td class="p-2 font-mono" x-text="row['Barcode/SKU'] || row['sku']"></td><td class="p-2 font-semibold" x-text="row['Nama Barang'] || row['nama']"></td><td class="p-2" x-text="row['Lokasi'] || row['lokasi']"></td></tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <button @click="saveMasterUploadToDatabase" :disabled="masterUploading" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3.5 rounded-xl transition flex items-center justify-center">
+              <span x-show="!masterUploading">Kirim &amp; Perbarui Master Barang</span>
+              <span x-show="masterUploading" class="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-Tab 3: TAMBAH BARANG MANUAL -->
+        <div x-show="uploadSubTab === 'tambah_manual'" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4" style="display: none;">
+          <h3 class="text-lg font-bold text-gray-800">Tambah Produk Baru Secara Manual</h3>
+          <form @submit.prevent="submitNewProduct" class="space-y-4 pt-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Barcode / SKU*</label><input type="text" x-model="newProduct.sku" required class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none"></div>
+              <div><label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Nama Barang*</label><input type="text" x-model="newProduct.nama" required class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none"></div>
+              <div><label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Kategori</label><input type="text" x-model="newProduct.kategori" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none"></div>
+              <div><label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Satuan</label><input type="text" x-model="newProduct.satuan" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none"></div>
+              <div><label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Lokasi Rak</label><input type="text" x-model="newProduct.lokasi" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none"></div>
+              <div><label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Nama Label (Opsional)</label><input type="text" x-model="newProduct.nama_label" class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none"></div>
+            </div>
+            <button type="submit" :disabled="savingProduct" class="w-full bg-secondary hover:opacity-90 text-white font-semibold py-3 rounded-xl transition flex items-center justify-center">
+              <span x-show="!savingProduct">Daftarkan Barang Baru</span>
+              <span x-show="savingProduct" class="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></span>
+            </button>
+          </form>
+        </div>
+
+        <!-- DATABASE CONTROL PANEL -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4">
+          <h4 class="text-sm font-bold text-gray-800 uppercase tracking-wider">Status &amp; Pengaturan Database</h4>
+          <div class="p-4 rounded-xl border flex flex-col space-y-2" :class="dbConnected ? 'bg-green-50/50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider">Status API Google Sheets:</span>
+              <span class="text-xs font-bold" x-text="dbConnected ? 'TERHUBUNG' : 'BELUM TERHUBUNG'"></span>
+            </div>
+            <p class="text-xs leading-relaxed" x-text="dbStatusMessage"></p>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button @click="checkDbConnection" class="bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 text-[11px] font-semibold px-3 py-1.5 rounded-lg">Cek Koneksi Ulang</button>
+              <button @click="runInitialSetup" class="bg-amber-500 hover:bg-amber-600 text-black text-[11px] font-bold px-3 py-1.5 rounded-lg">Setup/Sinkronisasi Database</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- ================= BOTTOM NAVIGATION BAR ================= -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-secondary text-white border-t border-neutral-800 z-40">
+      <div class="max-w-6xl mx-auto flex justify-around">
+        <button @click="switchTab('so')" :class="activeTab === 'so' ? 'text-primary' : 'text-gray-400'" class="flex-1 py-3 flex flex-col items-center justify-center space-y-1 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
+          <span class="text-xs font-medium">S/O</span>
+        </button>
+        <button @click="switchTab('laporan')" :class="activeTab === 'laporan' ? 'text-primary' : 'text-gray-400'" class="flex-1 py-3 flex flex-col items-center justify-center space-y-1 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <span class="text-xs font-medium">Laporan SO</span>
+        </button>
+        <button @click="switchTab('laporan_barang')" :class="activeTab === 'laporan_barang' ? 'text-primary' : 'text-gray-400'" class="flex-1 py-3 flex flex-col items-center justify-center space-y-1 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+          <span class="text-xs font-medium">Laporan Barang</span>
+        </button>
+        <button @click="switchTab('upload')" :class="activeTab === 'upload' ? 'text-primary' : 'text-gray-400'" class="flex-1 py-3 flex flex-col items-center justify-center space-y-1 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+          <span class="text-xs font-medium">Upload Data</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ================= MODAL THERMAL PRINTER 60x40mm ================= -->
+  <div x-show="showThermalModal" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4" style="display:none;" x-transition>
+    <div class="bg-white rounded-2xl w-full max-w-2xl overflow-hidden border border-gray-200 shadow-2xl flex flex-col h-[94vh] sm:h-[88vh]">
+      <div class="px-4 py-2.5 sm:p-4 border-b border-gray-100 flex justify-between items-center bg-blue-600 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-white leading-tight">Cetak Thermal (60x40mm)</h3>
+          <p class="text-[10px] sm:text-xs text-blue-100">XPrinter 420B &bull; 1 label per halaman</p>
+        </div>
+        <button @click="showThermalModal = false" class="text-white/80 hover:text-white text-2xl font-bold leading-none p-1">&times;</button>
+      </div>
+
+      <div class="border-b border-gray-100 bg-amber-50/70 shrink-0">
+        <div class="flex items-center justify-between px-3 py-1.5 text-xs">
+          <span class="text-[11px] font-bold text-amber-900">Custom 60x40mm, Margin 0mm, Scale 100%</span>
+          <button type="button" @click="showThermalPreviewCard = !showThermalPreviewCard"
+            class="ml-2 px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-[10px] font-bold text-amber-900 shrink-0">
+            <span x-text="showThermalPreviewCard ? 'Tutup Opsi ▲' : 'Opsi Desain ▼'"></span>
+          </button>
+        </div>
+        <div x-show="showThermalPreviewCard" x-transition class="p-3 bg-white border-t border-amber-200 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div>
+            <label class="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Tipe Kode</label>
+            <div class="flex gap-1">
+              <button type="button" @click="thermalSettings.codeType = 'barcode'" :class="thermalSettings.codeType === 'barcode' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="flex-1 py-1 rounded text-[10px] font-bold">1D</button>
+              <button type="button" @click="thermalSettings.codeType = 'qrcode'" :class="thermalSettings.codeType === 'qrcode' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="flex-1 py-1 rounded text-[10px] font-bold">QR</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Hasil SO</label>
+            <button type="button" @click="thermalSettings.showSoResult = !thermalSettings.showSoResult" :class="thermalSettings.showSoResult ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="w-full py-1 rounded text-[10px] font-bold" x-text="thermalSettings.showSoResult ? 'Tampil' : 'Sembunyi'"></button>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Lokasi Rak</label>
+            <button type="button" @click="thermalSettings.showLokasi = !thermalSettings.showLokasi" :class="thermalSettings.showLokasi ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="w-full py-1 rounded text-[10px] font-bold" x-text="thermalSettings.showLokasi ? 'Tampil' : 'Sembunyi'"></button>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Tanggal SO</label>
+            <button type="button" @click="thermalSettings.showDate = !thermalSettings.showDate" :class="thermalSettings.showDate ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'" class="w-full py-1 rounded text-[10px] font-bold" x-text="thermalSettings.showDate ? 'Tampil' : 'Sembunyi'"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-2.5 border-b border-gray-100 bg-white shrink-0">
+        <input type="text" x-model="thermalSearch" placeholder="Ketik nama atau SKU untuk cari..." class="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs sm:text-sm outline-none">
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto bg-gray-50/50">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-gray-100 border-b border-gray-200 sticky top-0 z-10">
+            <tr class="text-[10px] font-semibold text-gray-600 uppercase">
+              <th class="p-2.5 w-10 text-center">
+                <input type="checkbox" @change="toggleAllThermalItems(getFilteredThermalItems())" :checked="getFilteredThermalItems().length > 0 && getFilteredThermalItems().every(i => thermalSelectedItems.includes(i.sku))" class="rounded text-blue-600 w-4 h-4">
+              </th>
+              <th class="p-2.5">Barang</th>
+              <th class="p-2.5 text-right w-16">Stok SO</th>
+              <th class="p-2.5 text-center w-16">Jml</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100 bg-white">
+            <template x-for="item in getFilteredThermalItems()" :key="item.sku">
+              <tr class="hover:bg-blue-50/40 cursor-pointer" :class="thermalSelectedItems.includes(item.sku) ? 'bg-blue-50/60' : ''" @click="toggleThermalItem(item.sku)">
+                <td class="p-2.5 text-center"><input type="checkbox" :checked="thermalSelectedItems.includes(item.sku)" @click.stop @change="toggleThermalItem(item.sku)" class="rounded text-blue-600 w-4 h-4"></td>
+                <td class="p-2.5 min-w-0">
+                  <p class="font-bold text-gray-800 text-xs leading-tight" x-text="item.nama"></p>
+                  <span class="font-mono text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-600" x-text="item.sku"></span>
+                </td>
+                <td class="p-2.5 text-right whitespace-nowrap"><span class="font-extrabold text-blue-700" x-text="item.last_so_qty !== null && item.last_so_qty !== undefined ? item.last_so_qty : '-'"></span></td>
+                <td class="p-2.5 text-center" @click.stop><input type="number" min="1" max="100" x-model.number="thermalPrintQty[item.sku]" class="w-12 px-1 py-1 border border-gray-200 rounded text-center font-bold text-xs"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="p-3 border-t border-gray-200 bg-white shrink-0 flex flex-col sm:flex-row justify-between items-center gap-2">
+        <div class="text-xs text-gray-500">Terpilih: <b class="text-blue-600" x-text="thermalSelectedItems.length"></b> (<b x-text="getThermalTotalLabels()"></b> label)</div>
+        <div class="grid grid-cols-3 gap-2 w-full sm:w-auto">
+          <button @click="showThermalModal = false" class="px-3 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-700">Batal</button>
+          <button @click="previewThermalLabels" class="px-3 py-2.5 bg-amber-500 text-black text-xs font-bold rounded-xl">Pratinjau</button>
+          <button @click="printThermalLabels" class="px-4 py-2.5 bg-blue-600 text-white text-xs font-bold rounded-xl">Cetak</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL CETAK MASSAL LABEL (A4/F4) ================= -->
+  <div x-show="showBulkPrintModal" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4" style="display: none;" x-transition>
+    <div class="bg-white rounded-2xl w-full max-w-4xl overflow-hidden border border-gray-200 shadow-2xl flex flex-col h-[94vh] sm:h-[88vh]">
+      <div class="px-4 py-2.5 sm:p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-lg font-bold text-gray-800 uppercase">Cetak Massal Label (A4/F4)</h3>
+          <p class="text-[10px] sm:text-xs text-gray-500">Pilih barang untuk dicetak ke lembar kertas label.</p>
+        </div>
+        <button @click="showBulkPrintModal = false" class="text-gray-400 hover:text-gray-600 text-2xl font-bold p-1">&times;</button>
+      </div>
+
+      <div class="p-3 border-b border-gray-100 bg-white space-y-2 shrink-0">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="text" x-model="bulkPrintSearch" placeholder="Cari nama barang, SKU, atau rak..." class="sm:col-span-2 px-3 py-2 border border-gray-200 rounded-xl text-xs sm:text-sm outline-none">
+          <select x-model="a4GridLayout" class="px-2.5 py-2 border border-gray-200 rounded-xl text-xs font-semibold outline-none">
+            <option value="2x7">Grid 2x7 (14 Label 10x4 cm)</option>
+            <option value="2x7_kosong">Grid 2x7 Kosong</option>
+            <option value="f4_2x3">F4 Landscape 2x3 (6 Label)</option>
+            <option value="f4_2x3_kosong">F4 Landscape Kosong</option>
+            <option value="3x8">Grid 3x8 (24 Label)</option>
+            <option value="4x10">Grid 4x10 (40 Label)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-gray-100">
+          <select x-model="bulkFilterRak" class="px-2 py-1.5 border border-gray-200 rounded-lg text-xs bg-gray-50 outline-none">
+            <option value="">Semua Lokasi Rak</option>
+            <option value="__NONE__">(Tanpa Rak)</option>
+            <template x-for="rak in getUniqueRakList()" :key="rak"><option :value="rak" x-text="'Rak: ' + rak"></option></template>
+          </select>
+          <select x-model="bulkFilterStok" class="px-2 py-1.5 border border-gray-200 rounded-lg text-xs bg-gray-50 outline-none">
+            <option value="">Semua Stok</option>
+            <option value="positif">Stok Ada (&gt; 0)</option>
+            <option value="nol">Stok Kosong (= 0)</option>
+            <option value="minus">Stok Minus (&lt; 0)</option>
+          </select>
+          <div class="col-span-2 flex items-center justify-between text-[11px] text-gray-500 px-1">
+            <span>Menampilkan <b class="text-gray-800" x-text="getFilteredBulkItems().length"></b> barang</span>
+            <button type="button" @click="bulkFilterRak = ''; bulkFilterStok = ''; bulkPrintSearch = '';" x-show="bulkFilterRak || bulkFilterStok || bulkPrintSearch" class="text-amber-600 font-bold">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto p-2 sm:p-4 bg-gray-50/50">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-gray-100 border-b border-gray-200 sticky top-0 z-10">
+            <tr class="text-[10px] font-semibold text-gray-600 uppercase">
+              <th class="p-2.5 w-10 text-center"><input type="checkbox" @change="toggleAllBulkItems(getFilteredBulkItems())" :checked="getFilteredBulkItems().length > 0 && getFilteredBulkItems().every(i => bulkSelectedItems.includes(i.sku))" class="rounded w-4 h-4"></th>
+              <th class="p-2.5 cursor-pointer" @click="setBulkSort('nama')">Barang</th>
+              <th class="p-2.5 w-20 cursor-pointer" @click="setBulkSort('lokasi')">Rak</th>
+              <th class="p-2.5 text-right w-16 cursor-pointer" @click="setBulkSort('stok_sistem')">Stok</th>
+              <th class="p-2.5 text-center w-16">Jml</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100 bg-white">
+            <template x-for="item in getFilteredBulkItems()" :key="item.sku">
+              <tr class="hover:bg-gray-50 cursor-pointer" :class="bulkSelectedItems.includes(item.sku) ? 'bg-yellow-50/40' : ''" @click="toggleBulkItem(item.sku)">
+                <td class="p-2.5 text-center"><input type="checkbox" :checked="bulkSelectedItems.includes(item.sku)" @click.stop @change="toggleBulkItem(item.sku)" class="rounded w-4 h-4"></td>
+                <td class="p-2.5 min-w-0">
+                  <p class="font-bold text-gray-800 text-xs leading-tight" x-text="item.nama"></p>
+                  <span class="font-mono text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-600" x-text="item.sku"></span>
+                </td>
+                <td class="p-2.5"><span class="text-[10px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded" x-text="item.lokasi || '-'"></span></td>
+                <td class="p-2.5 text-right font-extrabold text-blue-600" x-text="item.stok_sistem"></td>
+                <td class="p-2.5 text-center" @click.stop><input type="number" min="1" max="100" x-model.number="bulkPrintQty[item.sku]" class="w-12 px-1 py-1 border border-gray-200 rounded text-center font-bold text-xs"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="p-3 border-t border-gray-200 bg-gray-50 shrink-0 flex flex-col sm:flex-row justify-between items-center gap-2">
+        <div class="text-xs text-gray-500 font-semibold">Terpilih: <b class="text-amber-600" x-text="bulkSelectedItems.length"></b> barang</div>
+        <div class="grid grid-cols-4 gap-1.5 w-full sm:w-auto">
+          <button @click="showBulkPrintModal = false" class="px-2 py-2.5 border border-gray-300 rounded-xl text-xs font-semibold text-gray-700">Batal</button>
+          <button @click="previewBulkLabels" class="px-2 py-2.5 bg-amber-500 text-black text-xs font-bold rounded-xl">Pratinjau</button>
+          <button @click="downloadA4PDFLabels" class="px-2 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl">PDF</button>
+          <button @click="printBulkLabels" class="px-2 py-2.5 bg-secondary text-white text-xs font-bold rounded-xl">Cetak</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL KONFIRMASI GANTI OPERATOR ================= -->
+  <div x-show="showChangeOperatorConfirm" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" style="display:none;" x-transition>
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="bg-secondary px-6 py-5 text-white">
+        <h3 class="text-base font-bold">Ganti Operator?</h3>
+        <p class="text-xs text-gray-300 mt-0.5">Sesi saat ini akan diakhiri</p>
+      </div>
+      <div class="px-6 py-5 space-y-4">
+        <p class="text-sm text-gray-600">Operator aktif: <b class="text-gray-900" x-text="currentOperator"></b>. Yakin ingin mengganti operator?</p>
+        <div class="flex gap-3">
+          <button @click="cancelChangeOperator" class="flex-1 bg-gray-100 text-gray-700 font-semibold py-3 rounded-xl text-sm">Batal</button>
+          <button @click="confirmChangeOperator" class="flex-1 bg-red-600 text-white font-bold py-3 rounded-xl text-sm">Ya, Ganti</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL KAMERA SCANNER IN-PAGE (TANPA POPUP) ================= -->
+  <div x-show="showCameraModal" class="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-4" style="display: none;">
+    <div class="bg-neutral-900 rounded-2xl w-full max-w-md overflow-hidden border border-neutral-800 shadow-2xl flex flex-col">
+      <div class="p-4 border-b border-neutral-800 flex justify-between items-center bg-black">
+        <div>
+          <h3 class="text-sm font-bold text-primary uppercase tracking-wider">Kamera Scanner</h3>
+          <p class="text-[11px] text-gray-400" x-text="cameraStatus"></p>
+        </div>
+        <button @click="stopScanner" class="text-gray-400 hover:text-white text-2xl font-bold px-2">&times;</button>
+      </div>
+      <div class="p-3 bg-black">
+        <div id="inpage-reader" class="w-full rounded-xl overflow-hidden border-2 border-primary bg-black min-h-[260px]"></div>
+      </div>
+      <div class="p-4 bg-neutral-900 border-t border-neutral-800">
+        <button @click="stopScanner" class="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-xl text-sm transition">Tutup Kamera</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Registrasi Service Worker PWA -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

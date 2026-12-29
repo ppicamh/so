@@ -1,0 +1,22 @@
+{
+  "name": "Stok Opname - Gudang Almanar Herbafit",
+  "short_name": "SO Gudang AMH",
+  "description": "Aplikasi Stok Opname Gudang CV Almanar Herbafit",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0F4C2A",
+  "theme_color": "#0F4C2A",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://almanarherbafit.co.id/wp-content/uploads/2023/10/logo2026.webp",
+      "sizes": "192x192",
+      "type": "image/webp"
+    },
+    {
+      "src": "https://almanarherbafit.co.id/wp-content/uploads/2023/10/logo2026.webp",
+      "sizes": "512x512",
+      "type": "image/webp"
+    }
+  ]
+}
